@@ -1,9 +1,7 @@
-
 import os, io, re, json, tokenize, tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 import tkinter.font as tkfont
 
-# Default theme
 DEFAULT_THEME = {
     "control":    "#569CD6",
     "definition": "#4EC9B0",
@@ -24,7 +22,6 @@ DEFAULT_THEME = {
     "self":       "#E7C547",
     "self_attr":  "#9CDCFE",
     "fstring_prefix": "#E7C547",
-    # UI colors
     "editor_bg":  "#1C1B21",
     "editor_fg":  "#D8D8D8",
     "ln_bg":      "#1F1E27",
@@ -35,57 +32,71 @@ DEFAULT_THEME = {
     "scrollbar_slider": "#5E5A65"
 }
 
-# Config Files
 class ConfigManager:
+
     def __init__(self, folder="configs"):
         self.folder = folder
         self.available = []
         self.ext_map = {}
+        self.name_map = {}
         self.scan()
 
     def scan(self):
         self.available.clear()
         self.ext_map.clear()
-        if not os.path.isdir(self.folder):
-            return
-        for fn in sorted(os.listdir(self.folder)):
-            if not fn.lower().endswith(".json"):
+        self.name_map.clear()
+
+        candidate_folders = [self.folder, "configs"]
+        seen_files = set()
+        for folder in candidate_folders:
+            if not folder or not os.path.isdir(folder):
                 continue
-            path = os.path.join(self.folder, fn)
-            try:
-                with open(path, "r", encoding="utf-8") as fh:
-                    cfg = json.load(fh)
-                if not isinstance(cfg, dict):
+            for fn in sorted(os.listdir(folder)):
+                if not fn.lower().endswith(".json"):
                     continue
-                exts = cfg.get("extensions", []) or cfg.get("ext", [])
-                norm = []
-                for e in exts:
-                    if not isinstance(e, str): continue
-                    if not e.startswith("."): e = "." + e
-                    norm.append(e.lower())
-                cfg["extensions"] = norm
-                self.available.append(cfg)
-                for e in norm:
-                    if e not in self.ext_map:
-                        self.ext_map[e] = cfg
-            except Exception as ex:
-                print(f"[ConfigManager] skipping {path}: {ex}")
+                key = (folder, fn)
+                if key in seen_files:
+                    continue
+                seen_files.add(key)
+                path = os.path.join(folder, fn)
+                try:
+                    with open(path, "r", encoding="utf-8") as fh:
+                        cfg = json.load(fh)
+                    if not isinstance(cfg, dict):
+                        continue
+                    exts = cfg.get("extensions", []) or cfg.get("ext", [])
+                    norm = []
+                    for e in exts:
+                        if not isinstance(e, str):
+                            continue
+                        if not e.startswith("."):
+                            e = "." + e
+                        norm.append(e.lower())
+                    cfg["extensions"] = norm
+                    self.available.append(cfg)
+                    for e in norm:
+                        if e not in self.ext_map:
+                            self.ext_map[e] = cfg
+                    base = os.path.splitext(fn)[0].lower()
+                    if base not in self.name_map:
+                        self.name_map[base] = cfg
+                except Exception as ex:
+                    print(f"[ConfigManager] skipping {path}: {ex}")
 
     def detect_for_path(self, path):
         ext = os.path.splitext(path)[1].lower()
-        if not ext: return None
+        if not ext:
+            return None
         return self.ext_map.get(ext)
 
-# Editor
+
 class ConfigEditor(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("DamEdit")
-        self.iconbitmap("assets\\DamEdit.ico")
         self.geometry("980x700")
         self.minsize(760, 420)
 
-        # state
         self.config_manager = ConfigManager("configs")
         self.lang_config = None
         self.lang_patterns = []
@@ -93,7 +104,6 @@ class ConfigEditor(tk.Tk):
         self.theme = dict(DEFAULT_THEME)
         self.file_path = None
 
-        # UI colors, read from theme during apply_theme
         self.editor_bg = self.theme.get("editor_bg")
         self.editor_fg = self.theme.get("editor_fg")
         self.ln_bg = self.theme.get("ln_bg")
@@ -102,20 +112,14 @@ class ConfigEditor(tk.Tk):
         self.cursor = self.theme.get("cursor")
 
         self._compile_fallbacks()
-
-        # build UI
         self._setup_style()
         self._build_ui()
         self._bind_shortcuts()
 
-        # start with python builtin
         self.load_language_config({"name":"Python (builtin)", "type":"python", "extensions":[".py"], "keywords":{}})
         self._populate_file_list()
-
-        # debounce
         self._highlight_job = None
 
-    # compile small fallbacks
     def _compile_fallbacks(self):
         self._pat_class = re.compile(r"\bclass\s+([A-Za-z_]\w*)")
         self._pat_def   = re.compile(r"\bdef\s+([A-Za-z_]\w*)")
@@ -124,7 +128,6 @@ class ConfigEditor(tk.Tk):
         self._pat_self_attr = re.compile(r"\bself\.([A-Za-z_]\w*)")
         self._pat_self = re.compile(r"\bself\b")
 
-    # UI setup
     def _setup_style(self):
         style = ttk.Style(self)
         try:
@@ -158,7 +161,7 @@ class ConfigEditor(tk.Tk):
 
         lang_mb = ttk.Menubutton(toolbar, text="🧩 Language", style="Round.TButton")
         lm = tk.Menu(lang_mb, tearoff=0, bg="#25232A", fg=self.theme.get("editor_fg"))
-        lm.add_command(label="Scan configs/ folder", command=lambda: (self.config_manager.scan(), messagebox.showinfo("Scan", f"Found {len(self.config_manager.available)} config(s).")))
+        lm.add_command(label="Scan configs/ folder", command=lambda: (self.config_manager.scan(), messagebox.showinfo("Scan", f"Found {len(self.config_manager.available)} config(s).")) )
         lm.add_command(label="Load language JSON...", command=self._menu_load_language)
         lang_mb["menu"] = lm
         lang_mb.pack(side="left", padx=4, pady=4)
@@ -176,7 +179,6 @@ class ConfigEditor(tk.Tk):
 
         ttk.Separator(self, orient="horizontal").grid(row=1, column=0, columnspan=6, sticky="ew", pady=2)
 
-        # file list
         self.filebar_container = ttk.Frame(self, style="SideBar.TFrame")
         self.filebar_container.grid(row=2, column=0, sticky="ns")
         self.file_list = tk.Listbox(self.filebar_container, bg=self.theme.get("ln_bg"), fg=self.theme.get("editor_fg"), selectbackground=self.theme.get("accent"), selectforeground=self.theme.get("editor_bg"), font=("Consolas",11), bd=0, highlightthickness=0)
@@ -186,27 +188,23 @@ class ConfigEditor(tk.Tk):
         ttk.Separator(self, orient="vertical").grid(row=2, column=1, sticky="ns", padx=2)
         ttk.Separator(self, orient="vertical").grid(row=2, column=3, sticky="ns", padx=2)
 
-        # line numbers
         self.linenumbers = tk.Text(self, width=4, bg=self.theme.get("ln_bg"), fg=self.theme.get("ln_fg"), font=("Consolas",12), bd=0, padx=4, takefocus=0, wrap="none", state="disabled", highlightthickness=0)
         self.linenumbers.grid(row=2, column=2, sticky="ns")
 
-        # editor area
         self.text_area = tk.Text(self, font=("Consolas",12), undo=True, bg=self.theme.get("editor_bg"), fg=self.theme.get("editor_fg"), insertbackground=self.theme.get("cursor"), selectbackground=self.theme.get("accent"), selectforeground=self.theme.get("editor_bg"), wrap="none", bd=0, relief="flat", padx=6, pady=4)
         self.text_area.grid(row=2, column=4, sticky="nsew")
+        self._bind_scroll()
         self.rowconfigure(2, weight=1)
         self.columnconfigure(4, weight=1)
 
-        # base tags: ensure they exist
         base_tags = ["control","definition","import","exception","logic","constants","builtin","digits","symbols","paran",
                      "class_name","func_name","var_name","string","comment","module","self","self_attr", "fstring_prefix"]
         for t in base_tags:
-            # configure with theme or fallback
             color = self.theme.get(t, DEFAULT_THEME.get(t, "#FFFFFF"))
             self.text_area.tag_configure(t, foreground=color)
         self.text_area.tag_configure("search", background="#44475A", foreground="#F8F8F2")
         self.text_area.tag_configure("active_line", background="#272728")
 
-        # scrollbars
         vs = ttk.Scrollbar(self, orient="vertical", style="TScrollbar", command=self._on_vscroll)
         vs.grid(row=2, column=5, sticky="ns")
         self.text_area.config(yscrollcommand=vs.set)
@@ -216,18 +214,12 @@ class ConfigEditor(tk.Tk):
         hs.grid(row=3, column=2, columnspan=3, sticky="ew")
         self.text_area.config(xscrollcommand=hs.set)
 
-        # events
         self.text_area.bind("<KeyRelease>", lambda e: (self._schedule_highlight(), self._highlight_current_line()))
         self.text_area.bind("<ButtonRelease-1>", lambda e: self._highlight_current_line())
-        self.text_area.bind("<MouseWheel>", self._on_mousewheel)
-        self.text_area.bind("<Button-4>", self._on_mousewheel)
-        self.text_area.bind("<Button-5>", self._on_mousewheel)
 
-        # find dialog state & font object
         self.search_win = None
         self._font = tkfont.Font(font=self.text_area["font"])
 
-    # ensure tags exist and set colors
     def ensure_tags(self, tags_iterable):
         for tag in tags_iterable:
             color = self.theme.get(tag, DEFAULT_THEME.get(tag, "#FFFFFF"))
@@ -236,9 +228,7 @@ class ConfigEditor(tk.Tk):
             except Exception:
                 pass
 
-    # apply theme
     def apply_theme(self, theme_dict, merge=True):
-
         if not isinstance(theme_dict, dict):
             return
         if merge:
@@ -247,7 +237,6 @@ class ConfigEditor(tk.Tk):
             self.theme = dict(DEFAULT_THEME)
             self.theme.update(theme_dict)
 
-        # update UI color vars
         self.editor_bg = self.theme.get("editor_bg", self.editor_bg)
         self.editor_fg = self.theme.get("editor_fg", self.editor_fg)
         self.ln_bg = self.theme.get("ln_bg", self.ln_bg)
@@ -255,7 +244,6 @@ class ConfigEditor(tk.Tk):
         self.accent = self.theme.get("accent", self.accent)
         self.cursor = self.theme.get("cursor", self.cursor)
 
-        # apply editor colorings
         try:
             self.configure(bg=self.editor_bg)
             self.text_area.config(bg=self.editor_bg, fg=self.editor_fg, insertbackground=self.cursor, selectbackground=self.accent, selectforeground=self.editor_bg)
@@ -267,18 +255,15 @@ class ConfigEditor(tk.Tk):
 
         self.ensure_tags(set(list(self.theme.keys())))
 
-    # load language config
     def load_language_config(self, cfg):
         try:
             if not isinstance(cfg, dict):
                 raise ValueError("Language config must be a dict")
-            # copy to avoid mutation
             self.lang_config = dict(cfg)
             ltype = self.lang_config.get("type", "regex")
             self.lang_patterns = []
             self.lang_keywords = {}
 
-            # compile regex patterns
             if ltype == "regex":
                 for p in self.lang_config.get("patterns", []):
                     regex = p.get("regex")
@@ -298,13 +283,11 @@ class ConfigEditor(tk.Tk):
                     if isinstance(words, (list,tuple,set)):
                         self.lang_keywords[tag] = set(words)
             elif ltype == "python":
-                # python: optional keywords as fallback
                 kws = self.lang_config.get("keywords", {})
                 for tag, words in kws.items():
                     if isinstance(words, (list,tuple,set)):
                         self.lang_keywords[tag] = set(words)
 
-            # add tags for keywords & pattern tags and base tags
             tags_used = set(self.lang_keywords.keys())
             for tpl in self.lang_patterns:
                 tags_used.add(tpl[0])
@@ -320,7 +303,80 @@ class ConfigEditor(tk.Tk):
         except Exception as ex:
             messagebox.showerror("Error", f"Failed to load language config: {ex}")
 
-    # highlight engine
+    def _bind_scroll(self):
+        import sys
+
+        def _target_under_pointer(event):
+            try:
+                return self.winfo_containing(event.x_root, event.y_root)
+            except Exception:
+                return event.widget
+
+        def _handle_scroll(event):
+            tgt = _target_under_pointer(event)
+
+            delta = 0
+            if hasattr(event, "delta") and event.delta is not None:
+                try:
+                    d = int(event.delta)
+                except Exception:
+                    d = event.delta
+                if sys.platform == "darwin":
+                    delta = -1 if d > 0 else 1 if d < 0 else 0
+                else:
+                    delta = -int(d/120) if d != 0 else 0
+            else:
+                num = getattr(event, "num", None)
+                if num == 4:
+                    delta = -1
+                elif num == 5:
+                    delta = 1
+
+            if delta == 0:
+                return
+
+            if tgt is self.text_area or tgt is self.linenumbers or tgt == self.text_area.master or tgt == self.linenumbers.master:
+                try:
+                    self.text_area.yview_scroll(delta, "units")
+                    self.linenumbers.yview_scroll(delta, "units")
+                except Exception:
+                    pass
+                return "break"
+
+            if tgt is self.file_list or tgt == self.file_list.master:
+                try:
+                    self.file_list.yview_scroll(delta, "units")
+                except Exception:
+                    pass
+                return "break"
+
+            try:
+                cls = tgt.winfo_class()
+                if cls == "Scrollbar" or isinstance(tgt, ttk.Scrollbar):
+                    try:
+                        self.text_area.yview_scroll(delta, "units")
+                        self.linenumbers.yview_scroll(delta, "units")
+                    except Exception:
+                        pass
+                    return "break"
+            except Exception:
+                pass
+
+            return
+
+        try:
+            self.bind_all("<MouseWheel>", _handle_scroll, add="+")
+            self.bind_all("<Button-4>", _handle_scroll, add="+")
+            self.bind_all("<Button-5>", _handle_scroll, add="+")
+        except Exception:
+            for w in (self.text_area, self.linenumbers, self.file_list):
+                try:
+                    w.bind("<MouseWheel>", _handle_scroll, add="+")
+                    w.bind("<Button-4>", _handle_scroll, add="+")
+                    w.bind("<Button-5>", _handle_scroll, add="+")
+                except Exception:
+                    pass
+
     def _get_token_spans(self, txt):
         string_spans, comment_spans = [], []
         if not txt:
@@ -360,14 +416,12 @@ class ConfigEditor(tk.Tk):
 
         self._clear_syntax_tags()
 
-        # strings & comments first
         for s,e in string_spans: self.text_area.tag_add("string", f"1.0+{s}c", f"1.0+{e}c")
         for s,e in comment_spans: self.text_area.tag_add("comment", f"1.0+{s}c", f"1.0+{e}c")
 
         if lang_type == "python":
             self._tokenize_and_apply_structures(txt)
         else:
-            # regex patterns
             for tag, cre, group in self.lang_patterns:
                 for m in cre.finditer(txt):
                     if group and m.lastindex and group <= m.lastindex:
@@ -376,7 +430,6 @@ class ConfigEditor(tk.Tk):
                         s, e = m.start(), m.end()
                     if in_span(s, string_spans) or in_span(s, comment_spans): continue
                     self.text_area.tag_add(tag, f"1.0+{s}c", f"1.0+{e}c")
-            # keywords
             for tag, words in self.lang_keywords.items():
                 if not words: continue
                 pattern = r"\b(?:" + "|".join(re.escape(w) for w in sorted(words, key=len, reverse=True)) + r")\b"
@@ -384,7 +437,6 @@ class ConfigEditor(tk.Tk):
                     s, e = m.start(), m.end()
                     if in_span(s, string_spans) or in_span(s, comment_spans): continue
                     self.text_area.tag_add(tag, f"1.0+{s}c", f"1.0+{e}c")
-            # fallback constructs
             for m in self._pat_class.finditer(txt):
                 i = m.start(1)
                 if in_span(i, string_spans) or in_span(i, comment_spans): continue
@@ -402,7 +454,6 @@ class ConfigEditor(tk.Tk):
                 if in_span(i, string_spans) or in_span(i, comment_spans): continue
                 self.text_area.tag_add("var_name", f"1.0+{i}c", f"1.0+{m.end(1)}c")
 
-        # update line numbers
         total = int(self.text_area.index("end-1c").split(".")[0])
         nums = "\n".join(str(i) for i in range(1, total+1)) + "\n"
         self.linenumbers.config(state="normal")
@@ -442,7 +493,6 @@ class ConfigEditor(tk.Tk):
             sidx = abs_idx(tok.start); eidx = abs_idx(tok.end)
 
             if ttype == tokenize.STRING:
-                # Handle f-string prefix
                 if tstr.startswith(('f"', "f'", 'F"', "F'")):
                     self.text_area.tag_add("fstring_prefix", f"1.0+{sidx}c", f"1.0+{sidx+1}c")
                     self.text_area.tag_add("string", f"1.0+{sidx+1}c", f"1.0+{eidx}c")
@@ -456,7 +506,6 @@ class ConfigEditor(tk.Tk):
                     if j and tokens[j].type == tokenize.NAME:
                         fn_s = abs_idx(tokens[j].start); fn_e = abs_idx(tokens[j].end)
                         self.text_area.tag_add("func_name", f"1.0+{fn_s}c", f"1.0+{fn_e}c")
-                        # params
                         k = j+1
                         while k < n and tokens[k].string != "(":
                             k += 1
@@ -501,7 +550,6 @@ class ConfigEditor(tk.Tk):
                         while k+1 < n and tokens[k].string == "." and tokens[k+1].type == tokenize.NAME:
                             end_pos = abs_idx(tokens[k+1].end); k += 2
                         self.text_area.tag_add("module", f"1.0+{start_pos}c", f"1.0+{end_pos}c")
-                        # imported names
                         l = k
                         while l < n and tokens[l].string != "import": l += 1
                         if l < n and tokens[l].string == "import":
@@ -520,22 +568,18 @@ class ConfigEditor(tk.Tk):
                     else:
                         self.text_area.tag_add("self", f"1.0+{sidx}c", f"1.0+{eidx}c")
                     continue
-                # call detection
                 nj = next_sig(i)
                 if nj and tokens[nj].type == tokenize.OP and tokens[nj].string == "(":
                     self.text_area.tag_add("func_name", f"1.0+{sidx}c", f"1.0+{eidx}c")
                     continue
-                # assignment
                 if nj and tokens[nj].type == tokenize.OP and tokens[nj].string == "=":
                     self.text_area.tag_add("var_name", f"1.0+{sidx}c", f"1.0+{eidx}c")
                     continue
-                # keywords from config
                 for tag, words in self.lang_keywords.items():
                     if isinstance(words, (set, list, tuple)) and tstr in words:
                         self.text_area.tag_add(tag, f"1.0+{sidx}c", f"1.0+{eidx}c")
                         break
-    
-    # scheduling highlight
+
     def _schedule_highlight(self):
         if self._highlight_job:
             self.after_cancel(self._highlight_job)
@@ -547,12 +591,14 @@ class ConfigEditor(tk.Tk):
         le = self.text_area.index("insert lineend +1c")
         self.text_area.tag_add("active_line", ls, le)
 
-    # file list & open/save
     def _populate_file_list(self):
         self.file_list.delete(0, tk.END)
-        for fn in sorted(os.listdir(".")):
-            if os.path.isfile(fn):
-                self.file_list.insert(tk.END, fn)
+        try:
+            for fn in sorted(os.listdir(".")):
+                if os.path.isfile(fn):
+                    self.file_list.insert(tk.END, fn)
+        except Exception:
+            pass
 
     def _toggle_filebar(self):
         if self.filebar_container.winfo_viewable():
@@ -570,25 +616,50 @@ class ConfigEditor(tk.Tk):
         if sel: self._load_path(self.file_list.get(sel[0]))
 
     def _load_path(self, path):
+
         try:
             with open(path, "r", encoding="utf-8") as fh:
                 txt = fh.read()
         except Exception as ex:
             messagebox.showerror("Error", f"Failed to open file: {ex}")
             return
+
         self.text_area.delete("1.0", tk.END)
         self.text_area.insert("1.0", txt)
         self.file_path = path
         self._populate_file_list()
-        
+
         cfg = self.config_manager.detect_for_path(path)
+
         if not cfg:
             ext = os.path.splitext(path)[1].lower()
-            if ext == ".py":
-                cfg = {"name":"Python (builtin)", "type":"python", "extensions":[".py"], "keywords":{}}
-        
-        if cfg:
-            self.load_language_config(cfg)
+            ext_no_dot = ext.lstrip(".")
+            candidates = [
+                f"{ext_no_dot}_config",
+                ext_no_dot
+            ]
+            for c in candidates:
+                c_lower = c.lower()
+                if c_lower in self.config_manager.name_map:
+                    cfg = self.config_manager.name_map[c_lower]
+                    break
+
+        if not cfg:
+            ext = os.path.splitext(path)[1].lower()
+            for possible in self.config_manager.available:
+                exts = possible.get("extensions", []) or []
+                if ext in [e.lower() for e in exts]:
+                    cfg = possible
+                    break
+
+        if not cfg:
+            messagebox.showinfo("Language", "language: couldn't detect!")
+            self.apply_theme(DEFAULT_THEME, merge=False)
+            self.lang_config = None
+            self._highlight_and_number()
+            return
+
+        self.load_language_config(cfg)
         self._highlight_and_number()
 
     def _save_file(self):
@@ -606,7 +677,7 @@ class ConfigEditor(tk.Tk):
         ext = ".txt"
         if self.lang_config and self.lang_config.get("extensions"):
             ext = self.lang_config["extensions"][0]
-        
+
         p = filedialog.asksaveasfilename(defaultextension=ext)
         if not p: return
         try:
@@ -618,7 +689,6 @@ class ConfigEditor(tk.Tk):
         except Exception as ex:
             messagebox.showerror("Error", f"Failed to save file: {ex}")
 
-    # menus to load theme/language
     def _menu_load_language(self):
         p = filedialog.askopenfilename(title="Load language JSON", filetypes=[("JSON","*.json")])
         if not p: return
@@ -643,12 +713,15 @@ class ConfigEditor(tk.Tk):
         except Exception as ex:
             messagebox.showerror("Error", f"Failed to load theme JSON: {ex}")
 
-    # find dialog & helpers
     def _open_find(self):
         if self.search_win:
             self.search_win.lift(); return
         self.search_win = tk.Toplevel(self)
-        self.search_win.title("Find"); self.search_win.transient(self); self.search_win.resizable(False, False); self.search_win.iconbitmap("assets\\DamEdit.ico")
+        self.search_win.title("Find"); self.search_win.transient(self); self.search_win.resizable(False, False);
+        try:
+            self.search_win.iconbitmap("assets\\DamEdit.ico")
+        except Exception:
+            pass
         self.search_win.protocol("WM_DELETE_WINDOW", self._close_find)
         frame = ttk.Frame(self.search_win, style="SideBar.TFrame")
         frame.pack(fill="both", expand=True, padx=6, pady=6)
@@ -697,7 +770,6 @@ class ConfigEditor(tk.Tk):
             self.text_area.mark_set("insert", idx)
             self.text_area.see(idx)
 
-    # scrolling & font
     def _on_vscroll(self, *args):
         self.text_area.yview(*args); self.linenumbers.yview(*args)
 
@@ -705,7 +777,7 @@ class ConfigEditor(tk.Tk):
         if hasattr(event, "delta"):
             delta = int(-1*(event.delta/120))
         else:
-            delta = 1 if event.num == 5 else -1
+            delta = 1 if getattr(event, "num", None) == 5 else -1
         self.text_area.yview_scroll(delta, "units")
         self.linenumbers.yview_scroll(delta, "units")
         return "break"
@@ -718,7 +790,6 @@ class ConfigEditor(tk.Tk):
         size = max(6, self._font['size'] - 2); self._font.config(size=size)
         self.text_area.config(font=self._font); self.linenumbers.config(font=(self._font.actual('family'), self._font.actual('size')))
 
-    # shortcuts
     def _bind_shortcuts(self):
         self.bind_all("<Control-o>", lambda e: self._open_file())
         self.bind_all("<Control-s>", lambda e: self._save_file())
@@ -727,11 +798,9 @@ class ConfigEditor(tk.Tk):
         self.bind_all("<Control-equal>", lambda e: self._increase_font())
         self.bind_all("<Control-minus>", lambda e: self._decrease_font())
 
-# run
 def main():
     app = ConfigEditor()
     app.mainloop()
 
 if __name__ == "__main__":
-
     main()

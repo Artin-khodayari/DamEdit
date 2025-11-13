@@ -1,0 +1,89 @@
+{
+  "name": "xorlang",
+  "type": "regex",
+  "extensions": [".xor"],
+  "keywords": {
+    "control": [
+      "when",
+      "if",
+      "else",
+      "while",
+      "for",
+      "loop",
+      "break",
+      "continue"
+    ],
+    "definition": [
+      "make",
+      "function",
+      "bucket",
+      "let",
+      "const"
+    ],
+    "import": [
+      "putlib",
+      "from",
+      "use",
+      "import"
+    ],
+    "exception": [
+      "try",
+      "catch",
+      "throw"
+    ],
+    "logic": [
+      "and",
+      "or",
+      "not",
+      "yes",
+      "no"
+    ],
+    "constants": [
+      "true",
+      "false",
+      "null",
+      "none"
+    ],
+    "builtin": [
+      "show",
+      "ask",
+      "give",
+      "back",
+      "system",
+      "file",
+      "math",
+      "string",
+      "time",
+      "network",
+      "input",
+      "output"
+    ]
+  },
+  "patterns": [
+    { "tag": "comment", "regex": "//.*?$", "flags": "m" },
+    { "tag": "comment", "regex": "/\\*.*?\\*/", "flags": "s" },
+    { "tag": "string", "regex": "\"(\\\\.|[^\"\\\\])*\"", "flags": "s" },
+    { "tag": "string", "regex": "'(\\\\.|[^'\\\\])*'", "flags": "s" },
+    { "tag": "func_name", "regex": "\\bmake\\s+function\\s+([A-Za-z_]\\w*)", "flags": "i" },
+    { "tag": "func_name", "regex": "\\b([A-Za-z_]\\w*)\\s*(?=\\()", "flags": "" },
+    { "tag": "digits", "regex": "\\b\\d+(?:\\.\\d+)?\\b", "flags": "" },
+    { "tag": "var_name", "regex": "\\bbucket\\s+([A-Za-z_]\\w*)", "flags": "i" },
+    { "tag": "module", "regex": "\\bputlib\\s+([A-Za-z_]\\w*)", "flags": "i" }
+  ],
+  "theme": {
+    "control": "#569CD6",
+    "definition": "#4EC9B0",
+    "import": "#C586C0",
+    "exception": "#FF6E6E",
+    "logic": "#D4D4D4",
+    "constants": "#B5CEA8",
+    "builtin": "#C586C0",
+    "class_name": "#B8D7A3",
+    "func_name": "#DCDCAA",
+    "var_name": "#9CDCFE",
+    "string": "#F29E74",
+    "comment": "#6A9955",
+    "module": "#A0C4FF",
+    "digits": "#CE9178"
+  }
+}
